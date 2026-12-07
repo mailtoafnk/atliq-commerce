@@ -1,0 +1,10 @@
+psycopg[binary]>=3.2
+deltalake>=1.0
+pyarrow>=17
+pandas>=2.2
+python-dotenv>=1.0
+pyyaml>=6.0
+fastembed>=0.5
+anthropic>=0.40
+sqlglot>=25
+streamlit>=1.48

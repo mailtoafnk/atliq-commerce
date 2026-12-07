@@ -13,6 +13,7 @@
 | **Runs** | Nightly at 01:00 from one ADF trigger; failure alert by email |
 | **Proven** | 17/17 checkpoints · 36 dbt tests · idempotent re-runs (23,051 rows both runs) · CI green on every dbt change |
 | **Dashboard** | Gross 32.76M · Net 28.17M · 8,223 orders · 14.9% web conversion |
+| **AI chat** | [Ask AtliQ](ask-atliq/README.md) — ask the Gold data in plain English (Claude + pgvector RAG, safe SQL, charts) |
 
 
 Nightly OLTP → OLAP sync: Azure SQL → ADF → ADLS (Bronze/Silver/Gold) → Databricks + dbt → Microsoft Fabric.
@@ -29,6 +30,7 @@ Nightly OLTP → OLAP sync: Azure SQL → ADF → ADLS (Bronze/Silver/Gold) → 
 | `databricks/` | M3 | PySpark notebooks: Bronze → Silver (cleaning, MERGE, dq_log) |
 | `atliq_gold/` | M4 | dbt project: staging + Gold star schema + tests |
 | `fabric/` | M6 | Dashboard screenshots / exports |
+| `ask-atliq/` | M8 | RAG chat app over Gold: handbook, pgvector search, Claude agent, Streamlit |
 | `docs/` | all | Architecture, data quality report, idempotency proof |
 | `data/` | — | Raw source files to upload to ADLS (git-ignored) |
 
@@ -41,6 +43,7 @@ Nightly OLTP → OLAP sync: Azure SQL → ADF → ADLS (Bronze/Silver/Gold) → 
 - [x] M5 — Nightly sync, idempotency proof
 - [x] M6 — Fabric dashboard
 - [x] M7 — CI/CD and reliability
+- [x] M8 — Ask AtliQ: chat with the data (RAG)
 
 ## M1 — OLTP database (Azure SQL)
 
@@ -181,6 +184,25 @@ ADLS lakehouse/gold/* (Delta, written by dbt)
 - **Reliability recap:** retries on SQL activities, watermark moves only on success, idempotent MERGE + dbt rebuild,
   schedule trigger, email alert on failed runs, budget alerts. Architecture and design choices:
   [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## M8 — Ask AtliQ: chat with the data (RAG)
+
+A chat app on top of Gold. Full details: [`ask-atliq/README.md`](ask-atliq/README.md).
+
+```
+Gold Delta export ─► Supabase Postgres (gold.* tables)
+handbook.yaml (42 notes) ─► embeddings ─► pgvector
+
+User question ─► Claude agent ─► search_handbook (pgvector)
+                              └► run_sql (sqlglot guard · READ ONLY · 10 s · 200 rows)
+              ─► answer + chart + SQL + follow-ups + 👍/👎
+```
+
+- **Intents:** data question → SQL; definition → handbook; unclear → asks back; off-topic → declines.
+- **Grounded:** numbers come only from executed SQL; answers show the query and the notes used.
+- **Memory:** follow-ups reuse the earlier SQL and rows (evidence trail), so numbers stay consistent.
+- **Checked:** Gold loaded with 8/8 totals matching; 14/14 unsafe queries blocked; answers match the dashboard
+  (e.g. 2025 net revenue by city: Bengaluru 2,494,654 · Mumbai 2,395,700 · Hyderabad 2,164,140).
 
 ## How to run it
 

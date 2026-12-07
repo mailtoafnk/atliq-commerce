@@ -1,0 +1,413 @@
+# Ask AtliQ handbook: the notes the assistant retrieves before answering.
+# One note = one idea, written for a new analyst on their first day.
+# kinds: overview | table | column | metric | join | rule | example
+# Example notes carry a tested SQL query; they also double as test cases.
+
+- id: overview
+  kind: overview
+  title: What the AtliQ data is
+  text: >
+    AtliQ Commerce is an online shop in India. The data is a star schema in the Postgres
+    schema `gold`: two fact tables (fact_sales for orders, fact_web_sessions for website visits)
+    and three dimensions (dim_customer, dim_product, dim_date). Sales run from 2025-01-01;
+    full data ends 2026-08-31, September 2026 has no orders, and October-November 2026 hold only
+    20 test orders each.
+    Amounts are plain numbers in the shop's currency (the currency itself is not stored).
+
+# ---------- tables ----------
+- id: table_fact_sales
+  kind: table
+  title: Table gold.fact_sales (one row per order item)
+  text: >
+    One row per product line in an order (grain: order item). 23,051 rows, 10,001 orders.
+    Use it for revenue, units sold, orders, products sold and customers who bought.
+    Columns: order_item_id (primary key), order_id, customer_id, product_id, order_date (date),
+    quantity (1-3), item_price, gross_revenue (= quantity x item_price), status.
+    It includes cancelled and returned orders, so revenue questions must filter on status.
+
+- id: table_fact_web_sessions
+  kind: table
+  title: Table gold.fact_web_sessions (one row per website visit)
+  text: >
+    One row per website session (visit). 23,193 sessions, only from 2026-03-01 to 2026-08-31.
+    Columns: session_id (primary key, text), session_start (timestamp), session_date (date),
+    customer_id (NULL for visitors who were not logged in, about half), device
+    (mobile, desktop or tablet), events (number of clicks, 1-15), and four 0/1 funnel flags:
+    reached_product_view, reached_add_to_cart, reached_checkout, reached_purchase.
+    Bot traffic was already removed.
+
+- id: table_dim_customer
+  kind: table
+  title: Table gold.dim_customer (one row per customer)
+  text: >
+    1,000 real customers (test accounts removed). Columns: customer_id (primary key),
+    customer_name, city, signup_date, signup_cohort (first day of the signup month, as a timestamp),
+    first_order_date (date of the customer's first ever order; NULL for 105 customers who never ordered).
+
+- id: table_dim_product
+  kind: table
+  title: Table gold.dim_product (one row per product)
+  text: >
+    60 products. Columns: product_id (primary key), product_name, category, unit_price (list price),
+    supplier_cost (current cost from the supplier price list), unit_margin (= unit_price - supplier_cost).
+
+- id: table_dim_date
+  kind: table
+  title: Table gold.dim_date (calendar, one row per day)
+  text: >
+    Every day from 2024-01-01 to 2027-12-31. Columns: date_day (primary key, date), date_key (yyyymmdd
+    integer), year, quarter (1-4), month (1-12), month_name ('Jan'..'Dec'), year_month (text 'YYYY-MM'),
+    day_of_week (1 = Sunday, 2 = Monday ... 7 = Saturday), weekday_name ('Sun'..'Sat').
+    Prefer year_month for monthly trends: it sorts correctly as text.
+
+# ---------- columns with fixed values ----------
+- id: column_status
+  kind: column
+  title: Column fact_sales.status (order status values)
+  text: >
+    Exactly five values: 'Placed', 'Shipped', 'Delivered', 'Cancelled', 'Returned' (capitalised).
+    Item counts: Delivered 15,878; Cancelled 4,056; Returned 2,740; Shipped 245; Placed 132.
+    Cancelled orders never count as sales. Returned orders count in gross revenue but are removed in net revenue.
+
+- id: column_city
+  kind: column
+  title: Column dim_customer.city (the 10 cities)
+  text: >
+    Ten cleaned city names: Ahmedabad, Bengaluru, Chennai, Delhi, Hyderabad, Jaipur, Kolkata, Mumbai,
+    Pune, Surat. Old or alternative names map to these: Bangalore = Bengaluru, Bombay = Mumbai,
+    Madras = Chennai, Calcutta = Kolkata, New Delhi = Delhi. City is the customer's city.
+
+- id: column_category
+  kind: column
+  title: Column dim_product.category (the 6 categories)
+  text: >
+    Six categories, written exactly: 'Beauty', 'Books', 'Electronics', 'Fashion', 'Home & Kitchen', 'Sports'.
+    Use these exact strings in filters (note the '&' in 'Home & Kitchen').
+
+- id: column_device
+  kind: column
+  title: Column fact_web_sessions.device
+  text: >
+    Device of the website visit: 'mobile' (14,404 sessions), 'desktop' (7,180) or 'tablet' (1,609), lower case.
+
+# ---------- metrics (business definitions) ----------
+- id: metric_gross_revenue
+  kind: metric
+  title: Gross revenue (sales)
+  text: >
+    Gross revenue = sum of fact_sales.gross_revenue for all items whose status is not 'Cancelled'.
+    "Sales" and "revenue" without another word mean gross revenue. All-time total 32,760,622.00.
+  sql: SELECT SUM(gross_revenue) FROM gold.fact_sales WHERE status <> 'Cancelled'
+
+- id: metric_returned_revenue
+  kind: metric
+  title: Returned revenue (returns)
+  text: >
+    Returned revenue = sum of fact_sales.gross_revenue where status = 'Returned'. All-time 4,591,129.00.
+  sql: SELECT SUM(gross_revenue) FROM gold.fact_sales WHERE status = 'Returned'
+
+- id: metric_net_revenue
+  kind: metric
+  title: Net revenue (revenue after returns)
+  text: >
+    Net revenue = gross revenue - returned revenue = sum of gross_revenue where status is not
+    'Cancelled' and not 'Returned'. Use it for "net", "after returns", "kept" or "earned" revenue,
+    and for rankings of products, cities or categories unless the user says gross. All-time 28,169,493.00.
+  sql: SELECT SUM(gross_revenue) FROM gold.fact_sales WHERE status NOT IN ('Cancelled','Returned')
+
+- id: metric_orders
+  kind: metric
+  title: Orders (number of orders)
+  text: >
+    Orders = COUNT(DISTINCT order_id) in fact_sales where status is not 'Cancelled'. Never count rows:
+    one order can have several item rows. All-time 8,223 orders. All orders including cancelled: 10,001.
+
+- id: metric_units
+  kind: metric
+  title: Units sold (quantity)
+  text: >
+    Units sold = SUM(quantity) in fact_sales where status is not 'Cancelled'. Use for "how many sold",
+    "volume" or "units".
+
+- id: metric_aov
+  kind: metric
+  title: Average order value (AOV)
+  text: >
+    Average order value = gross revenue / orders, both excluding cancelled orders. Divide with
+    NULLIF(orders, 0) to avoid division by zero. All-time about 3,984.02.
+
+- id: metric_return_rate
+  kind: metric
+  title: Return rate
+  text: >
+    Return rate = returned revenue / gross revenue (a share of revenue, shown as a percentage).
+    All-time 14.0%. If the user asks for returned orders instead, use
+    COUNT(DISTINCT order_id) FILTER (WHERE status = 'Returned') / orders.
+
+- id: metric_cancellation_rate
+  kind: metric
+  title: Cancellation rate
+  text: >
+    Cancellation rate = cancelled orders / all orders, counting distinct order_id:
+    COUNT(DISTINCT order_id) FILTER (WHERE status = 'Cancelled') / COUNT(DISTINCT order_id).
+
+- id: metric_margin
+  kind: metric
+  title: Gross margin (profit estimate)
+  text: >
+    Margin estimate = SUM(fact_sales.quantity * dim_product.unit_margin) for items not 'Cancelled' and
+    not 'Returned'. It uses the current supplier cost, so it is an estimate, not accounting profit.
+
+- id: metric_customers
+  kind: metric
+  title: Active, new and returning customers
+  text: >
+    Active customers in a period = distinct customer_id with at least one non-cancelled item in the period.
+    New customers = active customers whose dim_customer.first_order_date falls in the same period.
+    Returning customers = active customers - new customers.
+
+- id: metric_funnel
+  kind: metric
+  title: Website funnel and conversion rate
+  text: >
+    Funnel steps from fact_web_sessions: sessions = COUNT(*), product views = SUM(reached_product_view),
+    add to cart = SUM(reached_add_to_cart), checkouts = SUM(reached_checkout),
+    purchases = SUM(reached_purchase). Totals: 23,193 > 13,309 > 7,391 > 4,442 > 3,446.
+    Conversion rate = purchases / sessions (14.9%). Cart-to-purchase = purchases / add to cart (46.6%).
+    The biggest drop is from product view to add to cart.
+
+# ---------- joins ----------
+- id: join_sales_customer
+  kind: join
+  title: Join sales to customers (city, customer name)
+  text: >
+    gold.fact_sales f JOIN gold.dim_customer c ON c.customer_id = f.customer_id.
+    Needed for anything by city or by customer.
+
+- id: join_sales_product
+  kind: join
+  title: Join sales to products (product name, category, margin)
+  text: >
+    gold.fact_sales f JOIN gold.dim_product p ON p.product_id = f.product_id.
+    Needed for anything by product, category, price or margin.
+
+- id: join_sales_date
+  kind: join
+  title: Join sales to the calendar (year, month, weekday)
+  text: >
+    gold.fact_sales f JOIN gold.dim_date d ON d.date_day = f.order_date.
+    Needed for year, quarter, year_month, month_name or weekday. A simple year filter can also use
+    EXTRACT(YEAR FROM f.order_date).
+
+- id: join_sessions_date
+  kind: join
+  title: Join web sessions to the calendar
+  text: >
+    gold.fact_web_sessions s JOIN gold.dim_date d ON d.date_day = s.session_date.
+
+# ---------- rules ----------
+- id: rule_dates
+  kind: rule
+  title: Date coverage and test orders
+  text: >
+    Sales: 2025-01-01 to 2026-08-31 is real data. September 2026 has no orders, and 2026-10 and
+    2026-11 contain only 20 test orders each from a simulator, so they look like a crash in sales. Mention this when a trend includes them.
+    Website sessions exist only for March to August 2026. "Last year" means 2025; "this year" means 2026.
+
+- id: rule_sql_style
+  kind: rule
+  title: How to write SQL here
+  text: >
+    PostgreSQL. Always use schema-qualified names (gold.fact_sales). Only SELECT statements.
+    Add ORDER BY for rankings and LIMIT (default 10) for lists. Round money to 2 decimals and
+    percentages to 1 decimal. Return readable column names (city, net_revenue).
+
+- id: rule_scope
+  kind: rule
+  title: What the data cannot answer
+  text: >
+    There is no data about marketing spend, stock levels, delivery times, payment methods, customer
+    age or gender, or website pages. For those, say the data does not contain it instead of guessing.
+
+# ---------- examples (question -> tested SQL) ----------
+- id: ex_net_revenue_total
+  kind: example
+  title: "Example: What is our total net revenue?"
+  question: What is our total net revenue?
+  sql: |
+    SELECT ROUND(SUM(gross_revenue), 2) AS net_revenue
+    FROM gold.fact_sales
+    WHERE status NOT IN ('Cancelled', 'Returned');
+
+- id: ex_revenue_by_year
+  kind: example
+  title: "Example: Gross and net revenue by year"
+  question: Show gross and net revenue by year.
+  sql: |
+    SELECT EXTRACT(YEAR FROM order_date)::int AS year,
+           ROUND(SUM(gross_revenue) FILTER (WHERE status <> 'Cancelled'), 2) AS gross_revenue,
+           ROUND(SUM(gross_revenue) FILTER (WHERE status NOT IN ('Cancelled', 'Returned')), 2) AS net_revenue
+    FROM gold.fact_sales
+    GROUP BY 1
+    ORDER BY 1;
+
+- id: ex_top_products
+  kind: example
+  title: "Example: Top 5 products by net revenue"
+  question: What are the top 5 products by net revenue?
+  sql: |
+    SELECT p.product_name, ROUND(SUM(f.gross_revenue), 2) AS net_revenue
+    FROM gold.fact_sales f
+    JOIN gold.dim_product p ON p.product_id = f.product_id
+    WHERE f.status NOT IN ('Cancelled', 'Returned')
+    GROUP BY p.product_name
+    ORDER BY net_revenue DESC
+    LIMIT 5;
+
+- id: ex_city_2025
+  kind: example
+  title: "Example: Which city had the highest net revenue in 2025?"
+  question: Which city had the highest net revenue in 2025?
+  sql: |
+    SELECT c.city, ROUND(SUM(f.gross_revenue), 2) AS net_revenue
+    FROM gold.fact_sales f
+    JOIN gold.dim_customer c ON c.customer_id = f.customer_id
+    WHERE f.status NOT IN ('Cancelled', 'Returned')
+      AND f.order_date >= DATE '2025-01-01' AND f.order_date < DATE '2026-01-01'
+    GROUP BY c.city
+    ORDER BY net_revenue DESC
+    LIMIT 1;
+
+- id: ex_category_share
+  kind: example
+  title: "Example: Net revenue and share by category"
+  question: How much net revenue does each category bring, and what share of the total?
+  sql: |
+    SELECT p.category,
+           ROUND(SUM(f.gross_revenue), 2) AS net_revenue,
+           ROUND(100.0 * SUM(f.gross_revenue) / SUM(SUM(f.gross_revenue)) OVER (), 1) AS share_pct
+    FROM gold.fact_sales f
+    JOIN gold.dim_product p ON p.product_id = f.product_id
+    WHERE f.status NOT IN ('Cancelled', 'Returned')
+    GROUP BY p.category
+    ORDER BY net_revenue DESC;
+
+- id: ex_monthly_trend
+  kind: example
+  title: "Example: Monthly net revenue trend"
+  question: Show the monthly net revenue trend.
+  sql: |
+    SELECT d.year_month, ROUND(SUM(f.gross_revenue), 2) AS net_revenue
+    FROM gold.fact_sales f
+    JOIN gold.dim_date d ON d.date_day = f.order_date
+    WHERE f.status NOT IN ('Cancelled', 'Returned')
+    GROUP BY d.year_month
+    ORDER BY d.year_month;
+
+- id: ex_aov_by_year
+  kind: example
+  title: "Example: Orders and average order value by year"
+  question: How many orders did we have each year and what was the average order value?
+  sql: |
+    SELECT EXTRACT(YEAR FROM order_date)::int AS year,
+           COUNT(DISTINCT order_id) AS orders,
+           ROUND(SUM(gross_revenue) / NULLIF(COUNT(DISTINCT order_id), 0), 2) AS avg_order_value
+    FROM gold.fact_sales
+    WHERE status <> 'Cancelled'
+    GROUP BY 1
+    ORDER BY 1;
+
+- id: ex_return_rate_category
+  kind: example
+  title: "Example: Return rate by category"
+  question: Which category has the highest return rate?
+  sql: |
+    SELECT p.category,
+           ROUND(100.0 * SUM(f.gross_revenue) FILTER (WHERE f.status = 'Returned')
+                 / NULLIF(SUM(f.gross_revenue) FILTER (WHERE f.status <> 'Cancelled'), 0), 1) AS return_rate_pct
+    FROM gold.fact_sales f
+    JOIN gold.dim_product p ON p.product_id = f.product_id
+    GROUP BY p.category
+    ORDER BY return_rate_pct DESC;
+
+- id: ex_units_top
+  kind: example
+  title: "Example: Most sold products by units"
+  question: Which products sold the most units?
+  sql: |
+    SELECT p.product_name, SUM(f.quantity) AS units_sold
+    FROM gold.fact_sales f
+    JOIN gold.dim_product p ON p.product_id = f.product_id
+    WHERE f.status <> 'Cancelled'
+    GROUP BY p.product_name
+    ORDER BY units_sold DESC
+    LIMIT 10;
+
+- id: ex_new_returning
+  kind: example
+  title: "Example: New vs returning customers per month"
+  question: How many new and returning customers did we have each month?
+  sql: |
+    WITH active AS (
+      SELECT DISTINCT d.year_month, f.customer_id
+      FROM gold.fact_sales f
+      JOIN gold.dim_date d ON d.date_day = f.order_date
+      WHERE f.status <> 'Cancelled'
+    )
+    SELECT a.year_month,
+           COUNT(*) AS active_customers,
+           COUNT(*) FILTER (WHERE to_char(c.first_order_date, 'YYYY-MM') = a.year_month) AS new_customers,
+           COUNT(*) FILTER (WHERE to_char(c.first_order_date, 'YYYY-MM') <> a.year_month) AS returning_customers
+    FROM active a
+    JOIN gold.dim_customer c ON c.customer_id = a.customer_id
+    GROUP BY a.year_month
+    ORDER BY a.year_month;
+
+- id: ex_funnel
+  kind: example
+  title: "Example: Website conversion funnel"
+  question: Show the website funnel and conversion rate.
+  sql: |
+    SELECT COUNT(*) AS sessions,
+           SUM(reached_product_view) AS product_views,
+           SUM(reached_add_to_cart) AS add_to_cart,
+           SUM(reached_checkout) AS checkouts,
+           SUM(reached_purchase) AS purchases,
+           ROUND(100.0 * SUM(reached_purchase) / COUNT(*), 1) AS conversion_pct
+    FROM gold.fact_web_sessions;
+
+- id: ex_conversion_device
+  kind: example
+  title: "Example: Conversion rate by device"
+  question: Which device converts best on the website?
+  sql: |
+    SELECT device,
+           COUNT(*) AS sessions,
+           ROUND(100.0 * SUM(reached_purchase) / COUNT(*), 1) AS conversion_pct
+    FROM gold.fact_web_sessions
+    GROUP BY device
+    ORDER BY conversion_pct DESC;
+
+- id: ex_margin_category
+  kind: example
+  title: "Example: Estimated margin by category"
+  question: Which category makes the most profit?
+  sql: |
+    SELECT p.category, ROUND(SUM(f.quantity * p.unit_margin), 2) AS est_margin
+    FROM gold.fact_sales f
+    JOIN gold.dim_product p ON p.product_id = f.product_id
+    WHERE f.status NOT IN ('Cancelled', 'Returned')
+    GROUP BY p.category
+    ORDER BY est_margin DESC;
+
+- id: ex_weekday
+  kind: example
+  title: "Example: Net revenue by weekday"
+  question: Which day of the week sells the most?
+  sql: |
+    SELECT d.weekday_name, ROUND(SUM(f.gross_revenue), 2) AS net_revenue
+    FROM gold.fact_sales f
+    JOIN gold.dim_date d ON d.date_day = f.order_date
+    WHERE f.status NOT IN ('Cancelled', 'Returned')
+    GROUP BY d.day_of_week, d.weekday_name
+    ORDER BY net_revenue DESC;
