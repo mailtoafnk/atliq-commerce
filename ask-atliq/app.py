@@ -1,6 +1,7 @@
 """Ask AtliQ: chat with the AtliQ Commerce data.  Run:  streamlit run app.py"""
 import os
 import time
+import traceback
 import uuid
 
 import altair as alt
@@ -162,6 +163,7 @@ if question:
                 answer = st.session_state.bot.ask(question, on_step=on_step)
                 status.update(label="Done", state="complete")
             except Exception as e:  # network or API problems: say so plainly
+                traceback.print_exc()  # full error in the server log (Manage app), never shown to visitors
                 status.update(label="Something went wrong", state="error")
                 st.error(f"Sorry, I couldn't answer that right now ({type(e).__name__}). Please try again.")
                 st.stop()
