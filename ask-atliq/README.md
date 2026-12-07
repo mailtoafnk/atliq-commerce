@@ -39,6 +39,8 @@ The model writes SQL, so every query passes a guard before it touches the databa
 - writes, DDL, `COPY`, `SET`, `pg_sleep`, `dblink`, file-reading functions are blocked
 - only the 5 `gold.*` tables (or CTEs) are allowed
 - runs in a **READ ONLY** transaction, **10 s** timeout, max **200 rows**
+- the app logs in as **`ask_reader`**, a limited database login: read `gold.*` and the handbook, insert feedback — nothing else
+  ([`sql/app_reader_role.sql`](sql/app_reader_role.sql)); the admin login is only used for the one-time load scripts
 - tested: 14 / 14 attack queries blocked, all handbook queries pass
 
 Cost guard: each visitor can ask 25 questions per session (`DEMO_MAX_QUESTIONS`).
@@ -64,6 +66,7 @@ Cost guard: each visitor can ask 25 questions per session (`DEMO_MAX_QUESTIONS`)
 | `askatliq/presentation.py` | Auto charts and follow-up buttons |
 | `askatliq/feedback.py` | Saves 👍 / 👎 to `rag.feedback` |
 | `knowledge/handbook.yaml` | The 42 handbook notes |
+| `sql/app_reader_role.sql` | Creates the app's limited login + feedback table |
 | `scripts/load_gold.py` | Loads the 5 Gold tables into Postgres and checks totals |
 | `scripts/build_index.py` | Embeds the handbook into pgvector |
 | `scripts/chat.py` | Terminal version of the chat |
@@ -78,6 +81,7 @@ pip install -r requirements.txt
 copy .env.example .env          # fill in Supabase + Claude API key
 python scripts\load_gold.py     # once: Gold tables -> Postgres (8 checks must say OK)
 python scripts\build_index.py   # once: handbook -> pgvector
+# once, in Supabase SQL Editor: run sql\app_reader_role.sql, then put ask_reader in .env
 streamlit run app.py
 ```
 
