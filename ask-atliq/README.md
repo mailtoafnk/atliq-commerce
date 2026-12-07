@@ -3,6 +3,10 @@
 Ask a business question in plain English and get an answer with a chart, the SQL behind it, and the
 handbook notes it used. Built on top of the Gold star schema from this repo's data pipeline.
 
+**▶ Try it live: [ask-atliq.streamlit.app](https://ask-atliq.streamlit.app/)** (demo: 25 questions per visitor)
+
+![Ask AtliQ answering a question with a table and a ranked bar chart](ask_atliq_demo.png)
+
 > "Which city had the highest net revenue in 2025?" → **Bengaluru, 2,494,654**, with a ranked bar chart,
 > the SQL query, and two follow-up questions to click.
 
@@ -53,7 +57,7 @@ Cost guard: each visitor can ask 25 questions per session (`DEMO_MAX_QUESTIONS`)
 | Embeddings | fastembed (`bge-small-en-v1.5`, 384 dims) |
 | LLM | Claude API (tool use) |
 | SQL safety | sqlglot + read-only transaction |
-| Web app | Streamlit + Altair charts |
+| Web app | Streamlit + Altair charts, hosted on Streamlit Community Cloud |
 
 ## Folder layout
 

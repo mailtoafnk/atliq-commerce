@@ -13,7 +13,7 @@
 | **Runs** | Nightly at 01:00 from one ADF trigger; failure alert by email |
 | **Proven** | 17/17 checkpoints · 36 dbt tests · idempotent re-runs (23,051 rows both runs) · CI green on every dbt change |
 | **Dashboard** | Gross 32.76M · Net 28.17M · 8,223 orders · 14.9% web conversion |
-| **AI chat** | [Ask AtliQ](ask-atliq/README.md) — ask the Gold data in plain English (Claude + pgvector RAG, safe SQL, charts) |
+| **AI chat** | [Ask AtliQ](ask-atliq/README.md) — ask the Gold data in plain English (Claude + pgvector RAG, safe SQL, charts) · **[▶ Try it live](https://ask-atliq.streamlit.app/)** |
 
 
 Nightly OLTP → OLAP sync: Azure SQL → ADF → ADLS (Bronze/Silver/Gold) → Databricks + dbt → Microsoft Fabric.
@@ -187,7 +187,7 @@ ADLS lakehouse/gold/* (Delta, written by dbt)
 
 ## M8 — Ask AtliQ: chat with the data (RAG)
 
-A chat app on top of Gold. Full details: [`ask-atliq/README.md`](ask-atliq/README.md).
+A chat app on top of Gold. **Live demo: [ask-atliq.streamlit.app](https://ask-atliq.streamlit.app/)** · Full details: [`ask-atliq/README.md`](ask-atliq/README.md).
 
 ```
 Gold Delta export ─► Supabase Postgres (gold.* tables)
@@ -203,6 +203,9 @@ User question ─► Claude agent ─► search_handbook (pgvector)
 - **Memory:** follow-ups reuse the earlier SQL and rows (evidence trail), so numbers stay consistent.
 - **Checked:** Gold loaded with 8/8 totals matching; 14/14 unsafe queries blocked; answers match the dashboard
   (e.g. 2025 net revenue by city: Bengaluru 2,494,654 · Mumbai 2,395,700 · Hyderabad 2,164,140).
+- **Hosted:** Streamlit Community Cloud; the app connects with a limited read-only database login (`ask_reader`).
+
+![Ask AtliQ demo](ask-atliq/ask_atliq_demo.png)
 
 ## How to run it
 
