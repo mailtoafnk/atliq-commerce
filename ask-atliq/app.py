@@ -8,6 +8,15 @@ import pandas as pd
 import sqlglot
 import streamlit as st
 
+# On Streamlit Community Cloud the settings live in "Secrets", not in .env.
+# Copy them into environment variables BEFORE the askatliq modules read them.
+try:
+    for _key, _value in st.secrets.items():
+        if isinstance(_value, (str, int, float, bool)):
+            os.environ.setdefault(_key, str(_value))
+except Exception:  # no secrets file (local run): .env is used instead
+    pass
+
 from askatliq import config  # noqa: F401  (loads .env)
 from askatliq.agent import AskAtliq
 from askatliq.feedback import save_feedback
